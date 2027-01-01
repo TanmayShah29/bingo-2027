@@ -16,11 +16,15 @@ Weekly to-do lists fall apart the first time you miss a week. A bingo board does
 
 ## What it does
 
-| Edit a goal | Get a bingo | Fill the card |
-|:---:|:---:|:---:|
-| <img src="docs/edit.jpg" width="230" alt="A glass panel for editing a goal"> | <img src="docs/bingo.jpg" width="230" alt="A completed diagonal with gold coins on the sand"> | <img src="docs/sunset.jpg" width="230" alt="A full board glowing at sunset"> |
-| Your words are carved into the wood as you type. | A finished line spills gold coins that stay on the sand. | All 16 done turns the beach to sunset. |
+<p align="center">
+<img src="docs/edit.jpg" width="31%" alt="A glass panel for editing a goal">
+<img src="docs/bingo.jpg" width="31%" alt="A completed diagonal with gold coins on the sand">
+<img src="docs/sunset.jpg" width="31%" alt="A full board glowing at sunset">
+</p>
 
+- **Edit a goal:** your words are carved into the wood as you type.
+- **Get a bingo:** a finished line spills gold coins that stay on the sand.
+- **Fill the card:** all 16 done turns the beach to sunset.
 - Tap a square to paint a red X on it. Tap again to see the date you finished it, or remove it.
 - The ocean sound follows the waves, and a chime plays for each bingo.
 - It works offline once it has loaded fully.
