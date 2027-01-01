@@ -67,22 +67,34 @@ let tt;function toast(m){$('toast').textContent=m;$('toast').hidden=false;clearT
 // ---- tapping and editing
 let edit=false,sel=0,before='',askI=-1,sc=1;
 const hit=items.map((s,i)=>{const b=document.createElement('button');b.type='button';if(s===title)b.id='ttl';b.style.left=s.x/W*100+'%';b.style.top=s.y/H*100+'%';b.style.width=s.w/W*100+'%';b.style.height=s.h/H*100+'%';b.onclick=()=>tap(i);$('hits').append(b);return b});
-const nm=i=>i===16?'Title':'Square '+(i+1),panels=['pill','ed','ask','menu','pl','era'],show=id=>panels.forEach(k=>$(k).hidden=k!==id);
+const nm=i=>i===16?'Title':'Square '+(i+1),panels=['pill','ed','ask','menu','pl','era','hello','shuf'],show=id=>panels.forEach(k=>$(k).hidden=k!==id);
 const labels=()=>items.forEach((s,i)=>{hit[i].setAttribute('aria-label',nm(i)+': '+(s.t||'empty')+(s.done?', done':''));hit[i].className=(edit&&i===sel?'sel':'')+(s.t?'':' none')});
-function tap(i){if(!key)return;if(edit)return pick(i);const s=cell[i];if(!s)return;if(!s.t)return start(i);
+const filled=()=>cell.filter(s=>s.t.trim()).length,fresh=()=>!cell.some(s=>s.done);
+function tap(i){if(!key)return;if(edit)return pick(i);const s=cell[i];if(!s)return;if(!s.t){if(fresh()&&filled()<16)setup=true;start(i);return}
   if(s.done){askI=i;$('aq').textContent=`You finished “${s.t}” on ${new Date(s.done).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}. Remove the X?`;show('ask');$('kp').focus({preventScroll:true});return}
-  show('pill');const old=won();s.done=new Date().toISOString();anim(s,'p',1,520);labels();save();const fresh=won().filter(k=>!old.includes(k));$('say').textContent=s.t+' done';
-  if(fresh.length)setTimeout(()=>{if(!key||!s.done)return;const f=full();syncCoins(fresh.filter(k=>won().includes(k)));chime(f);toast(f?'Full card! All 16 done':'Bingo!')},still?0:560);else syncCoins()}
-function pick(i){if(sel!==i||!edit)commit();sel=i;before=items[i].t;$('lb').textContent=nm(i);const x=$('tx');x.maxLength=i===16?28:44;x.value=before;x.placeholder=i===16?'Name your board':'Write a goal';count();labels();focusBox(x);try{x.setSelectionRange(before.length,before.length)}catch{}}
+  show('pill');const old=won();s.done=new Date().toISOString();anim(s,'p',1,520);labels();setupUI();save();const lit=won().filter(k=>!old.includes(k));$('say').textContent=s.t+' done';
+  if(lit.length)setTimeout(()=>{if(!key||!s.done)return;const f=full();syncCoins(lit.filter(k=>won().includes(k)));chime(f);toast(f?'Full card! All 16 done':'Bingo!')},still?0:560);else syncCoins()}
+function pick(i){if(sel!==i||!edit)commit();sel=i;before=items[i].t;$('lb').textContent=nm(i);const x=$('tx');x.maxLength=i===16?28:44;x.value=before;x.placeholder=i===16?'Name your board':'Write a goal';count();labels();setupUI();focusBox(x);try{x.setSelectionRange(before.length,before.length)}catch{}}
 const count=()=>$('ct').textContent=$('tx').value.length+' / '+$('tx').maxLength;
 function commit(){let ch=false;items.forEach(s=>{const t=s.t.trim().replace(/\s+/g,' ');if(t!==s.t)s.t=t;if(!t&&s.done){s.done=null;s.p=0;ch=true}});if(ch)syncCoins()}
+// first time: each finished goal leads straight to the next empty square, then offers a shuffle
+let setup=false;
+function setupUI(){$('pill').textContent=filled()<16&&fresh()?'Add your goals':'Edit goals';$('nx').hidden=setup;$('cx').textContent=setup?'Finish later':'Undo';$('ok').textContent=setup?(filled()>=15&&!cell[sel]?.t||filled()===16?'Finish':'Next'):'Done';$('tx').enterKeyHint=setup?'next':'done';if(setup)$('lb').textContent='Goal '+(sel+1)+' of 16'}
+function guide(){const i=cell.findIndex(s=>!s.t);if(i<0)return offer();setup=true;start(i);setupUI()}
+function onward(){if(!$('tx').value.trim()){$('tx').focus({preventScroll:true});return}for(let k=1;k<16;k++){const j=(sel+k)%16;if(!cell[j].t.trim()){save();pick(j);return}}setup=false;stop();offer()}
+function offer(){if(filled()===16&&fresh()){$('sm').textContent='All 16 are in. Shuffle them so your lines are a surprise?';$('sok').textContent='Keep this order';$('sgo').textContent='Shuffle';show('shuf')}else show('pill');setupUI()}
+function shuffle(){if(!fresh())return;const at=cell.filter(s=>s.t),old=at.map(s=>s.t);if(at.length<2)return;let t;do{t=[...old];for(let i=t.length-1;i>0;i--){const a=new Uint32Array(1);crypto.getRandomValues(a);const j=a[0]%(i+1);[t[i],t[j]]=[t[j],t[i]]}}while(t.every((x,i)=>x===old[i])&&new Set(old).size>1);
+  at.forEach((s,i)=>{s.t=t[i];s.a=0;s.na=(s.na||0)+1;if(still)s.a=1;else{const id=s.na;setTimeout(()=>{if(key&&s.na===id){anim(s,'a',1,420);if(i%3===0)clink()}},40+(i%4+(i>>2))*70)}});draw();labels();save()}
 function start(i){edit=true;sel=i;B.classList.add('edit');show('ed');pick(i)}
-function stop(){edit=false;B.classList.remove('edit');clearTimeout(st);$('tx').blur();show('pill');commit();draw();labels();lift();syncCoins();save()}
-$('pill').onclick=()=>start(Math.max(0,cell.findIndex(s=>!s.t)));
-let st;$('tx').oninput=()=>{const s=items[sel];s.t=$('tx').value.replace(/\n/g,' ');s.a=1;drawOne(s);count();clearTimeout(st);st=setTimeout(save,500)};
-$('tx').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();stop()}if(e.key==='Escape')stop()};$('ed').onsubmit=e=>{e.preventDefault();stop()};
-$('pv').onclick=()=>pick((sel+16)%17);$('nx').onclick=()=>pick((sel+1)%17);$('cx').onclick=()=>{items[sel].t=before;$('tx').value=before;count();draw();labels();save()};
-$('kp').onclick=()=>show('pill');$('rm').onclick=()=>{const s=cell[askI];s.done=null;anim(s,'p',0,260);labels();show('pill');syncCoins();save()};
+function stop(){edit=setup=false;B.classList.remove('edit');clearTimeout(st);$('tx').blur();show('pill');commit();draw();labels();lift();syncCoins();save();setupUI()}
+$('pill').onclick=()=>filled()<16&&fresh()?guide():start(0);
+$('one').onclick=guide;$('many').onclick=()=>$('paste').onclick();$('later').onclick=()=>show('pill');$('sok').onclick=()=>show('pill');
+$('sgo').onclick=()=>{shuffle();$('sm').textContent='How does this look?';$('sgo').textContent='Shuffle again';$('sok').textContent='Looks good'};
+$('shuffle').onclick=()=>{offer();if($('shuf').hidden){show('shuf');$('sok').textContent='Done'}$('sgo').onclick()};
+let st;$('tx').oninput=()=>{const s=items[sel];s.t=$('tx').value.replace(/\n/g,' ');s.a=1;drawOne(s);count();if(setup)setupUI();clearTimeout(st);st=setTimeout(save,500)};
+$('tx').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();setup?onward():stop()}if(e.key==='Escape')stop()};$('ed').onsubmit=e=>{e.preventDefault();setup?onward():stop()};
+$('pv').onclick=()=>pick(setup?(sel+15)%16:(sel+16)%17);$('nx').onclick=()=>pick((sel+1)%17);$('cx').onclick=()=>{if(setup)return stop();items[sel].t=before;$('tx').value=before;count();draw();labels();save()};
+$('kp').onclick=()=>show('pill');$('rm').onclick=()=>{const s=cell[askI];s.done=null;anim(s,'p',0,260);labels();setupUI();show('pill');syncCoins();save()};
 // Keyboard. The bubble moves above the keyboard before the box is focused, so iOS has no reason to scroll the page itself.
 // The beach keeps its full height while the keyboard is up, so nothing resizes or jumps.
 const vv=window.visualViewport,touch=matchMedia('(pointer:coarse)').matches,typing=()=>/^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName||'');
@@ -107,7 +119,7 @@ function gate(m){mode=m;B.classList.add('locked');show('pill');$('install').hidd
   $('pwl').textContent=mk?'New password':'Password';$('pw').autocomplete=mk?'new-password':'current-password';$('pw2r').hidden=!mk;$('pwgo').textContent={new:'Create my board',change:'Change password',open:'Unlock',restore:'Restore'}[m];
   $('restore0').hidden=!(m==='new'||m==='open');$('forgot').hidden=m!=='open';$('undo').hidden=!(m==='restore'||m==='change');$('pw').value=$('pw2').value=$('pwm').textContent=''}
 const begin=()=>gate(parse(stored())?'open':'new');
-function enter(){B.classList.remove('locked');show('pill');labels();draw();syncCoins();size()}
+function enter(){B.classList.remove('locked');setup=false;show(mode==='new'&&!filled()?'hello':'pill');labels();setupUI();draw();syncCoins();size()}
 $('pw_').onsubmit=async e=>{e.preventDefault();if($('pwgo').disabled)return;const pw=$('pw').value,m=mode,say=t=>$('pwm').textContent=t;
   if(m==='new'||m==='change'){if(pw.length<6)return say('Use at least 6 characters.');if(pw!==$('pw2').value)return say("Those two don't match.")}else if(!pw)return say('Type your password.');
   $('pwgo').disabled=true;say('One moment…');
@@ -115,11 +127,11 @@ $('pw_').onsubmit=async e=>{e.preventDefault();if($('pwgo').disabled)return;cons
     else{const box=m==='restore'?pending:parse(stored()),s=un(box.salt),k=await makeKey(pw,s);let d;try{d=await unseal(k,box)}catch{say("That password doesn't match.");$('pw').select();return}if(m==='restore'){await queue;localStorage.setItem(KEY,JSON.stringify(box));pending=null;toast('Backup restored')}load(d);key=k;salt=s}
     $('pw').value=$('pw2').value='';$('pw').blur();$('pw2').blur();say('');enter()
   }catch{say("Couldn't save on this device. Check that Private Browsing is off.")}finally{$('pwgo').disabled=false}};
-async function lock(){if(!key)return;clearTimeout(st);document.activeElement?.blur?.();commit();save();edit=false;B.classList.remove('edit','sunset');key=salt=null;load({});before=$('tx').value=$('ptx').value=$('aq').textContent=$('say').textContent='';$('toast').hidden=true;draw();drawCoins();labels();gate('open');await queue;if(!key&&mode==='open')begin()}
+async function lock(){if(!key)return;clearTimeout(st);document.activeElement?.blur?.();commit();save();edit=setup=false;B.classList.remove('edit','sunset');key=salt=null;load({});before=$('tx').value=$('ptx').value=$('aq').textContent=$('say').textContent='';$('toast').hidden=true;draw();drawCoins();labels();gate('open');await queue;if(!key&&mode==='open')begin()}
 $('undo').onclick=()=>{pending=null;key?enter():begin()};$('forgot').onclick=()=>show('era');$('ern').onclick=()=>show('pill');$('ery').onclick=()=>{localStorage.removeItem(KEY);show('pill');begin()};
-const MM=$('mm').textContent;$('more').onclick=()=>{if(edit)stop();$('mm').textContent=MM;show($('menu').hidden?'menu':'pill')};$('mclose').onclick=()=>show('pill');$('lock').onclick=lock;$('change').onclick=()=>gate('change');
+const MM=$('mm').textContent;$('more').onclick=()=>{if(edit)stop();$('mm').textContent=MM;$('shuffle').hidden=!(fresh()&&filled()>1);show($('menu').hidden?'menu':'pill')};$('mclose').onclick=()=>show('pill');$('lock').onclick=lock;$('change').onclick=()=>gate('change');
 $('paste').onclick=()=>{show('pl');focusBox($('ptx'))};$('pcx').onclick=()=>show('pill');
-$('pl').onsubmit=e=>{e.preventDefault();const l=$('ptx').value.split('\n').map(t=>t.replace(/^\s*(\d+[.)]|[-*•])\s*/,'').trim()).filter(Boolean);cell.forEach(s=>{if(!s.t&&l.length){s.t=l.shift().slice(0,44).trim();s.a=0;anim(s,'a',1,900)}});$('ptx').value='';$('ptx').blur();show('pill');labels();save();if(l.length)toast(l.length+" didn't fit")};
+$('pl').onsubmit=e=>{e.preventDefault();const l=$('ptx').value.split('\n').map(t=>t.replace(/^\s*(\d+[.)]|[-*•])\s*/,'').trim()).filter(Boolean);cell.forEach(s=>{if(!s.t&&l.length){s.t=l.shift().slice(0,44).trim();s.a=0;anim(s,'a',1,900)}});$('ptx').value='';$('ptx').blur();labels();save();offer();if(l.length)toast(l.length+" didn't fit")};
 $('backup').onclick=async()=>{await queue;const d=new Date(),n='bingo-2027-backup-'+[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-')+'.txt',f=new File([stored()],n,{type:'text/plain'}),m=t=>$('mm').textContent=t;
   try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f]});return m('Backup shared.')}const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4);m('Backup downloaded.')}catch(e){m(e.name==='AbortError'?'Backup cancelled.':"Couldn't save the backup. Try again.")}};
 $('restore0').onclick=$('restore1').onclick=()=>$('file').click();

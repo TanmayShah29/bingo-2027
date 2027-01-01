@@ -25,6 +25,7 @@ Weekly to-do lists fall apart the first time you miss a week. A bingo board does
 - **Edit a goal:** your words are carved into the wood as you type.
 - **Get a bingo:** a finished line spills gold coins that stay on the sand.
 - **Fill the card:** all 16 done turns the beach to sunset.
+- The first time, it walks you through all 16 squares one by one, or takes a pasted list. Then you can shuffle them until you like the order.
 - Tap a square to paint a red X on it. Tap again to see the date you finished it, or remove it.
 - The ocean sound follows the waves, and a chime plays for each bingo.
 - It works offline once it has loaded fully.
