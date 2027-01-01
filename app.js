@@ -28,8 +28,10 @@ function paint(s,i){if(!s.p)return;const cx=s.x+s.w/2,cy=s.y+s.h/2,h=s.h*.41;[[-
   for(let b=0;b<46;b++){const v=b/45*2-1,e=.97+r()*.07,st=(r()-.5)*.05,dry=.4+r()*.75,ph=r()*6,al=.34+r()*.3;let o=null;
     for(let t=st;t<=Math.min(f,e);t+=.022){const w=15.5*(1-.16*t)*(1+.05*Math.sin(t*5+ph)),bow=Math.sin(t*3.1+k)*3,x=x0+dx*t+nx*(v*w+bow),y=y0+dy*t+ny*(v*w+bow);
       if(o){const thin=t>dry?Math.max(0,1-(t-dry)*2.4):1;if(r()<.25+.78*thin){c.strokeStyle=`rgba(${132+b%5*4},${40+b%3*4},28,${al*(.45+.55*thin)})`;c.lineWidth=1.5;c.beginPath();c.moveTo(o[0],o[1]);c.lineTo(x,y);c.stroke()}else r()}o=[x,y]}}})}
-function draw(){c.clearRect(0,0,W,H);if(!key)return;items.forEach(carve);cell.forEach(paint);cell.forEach(s=>{if(s.p){const a=s.a;s.a=a*.5*s.p;carve(s);s.a=a}})}
-function anim(o,k,to,ms){if(still){o[k]=to;draw();return}const a=o[k],t0=performance.now(),id=o['n'+k]=(o['n'+k]||0)+1;(function f(n){if(o['n'+k]!==id)return;const u=Math.min(1,Math.max(0,(n-t0)/ms));o[k]=a+(to-a)*(k==='p'?u:1-(1-u)**2);draw();if(u<1)requestAnimationFrame(f)})(t0)}
+// squares are painted one at a time, so typing in one never repaints the other fifteen
+function drawOne(s){c.save();c.beginPath();c.rect(s.x,s.y,s.w,s.h);c.clip();c.clearRect(s.x,s.y,s.w,s.h);if(key){carve(s);if(s.p){paint(s,cell.indexOf(s));const a=s.a;s.a=a*.5*s.p;carve(s);s.a=a}}c.restore()}
+function draw(){c.clearRect(0,0,W,H);if(key)items.forEach(drawOne)}
+function anim(o,k,to,ms){if(still){o[k]=to;drawOne(o);return}const a=o[k],t0=performance.now(),id=o['n'+k]=(o['n'+k]||0)+1;(function f(n){if(o['n'+k]!==id)return;const u=Math.min(1,Math.max(0,(n-t0)/ms));o[k]=a+(to-a)*(k==='p'?u:1-(1-u)**2);drawOne(o);if(u<1)requestAnimationFrame(f)})(t0)}
 
 // ---- gold coins: drop on the wood, bounce, come to rest on the sand and stay there
 const img=new Image;img.src='coins.png';img.onload=()=>drawCoins();let coins=[],run=0;
@@ -71,19 +73,33 @@ function tap(i){if(!key)return;if(edit)return pick(i);const s=cell[i];if(!s)retu
   if(s.done){askI=i;$('aq').textContent=`You finished “${s.t}” on ${new Date(s.done).toLocaleDateString(undefined,{day:'numeric',month:'long',year:'numeric'})}. Remove the X?`;show('ask');$('kp').focus({preventScroll:true});return}
   show('pill');const old=won();s.done=new Date().toISOString();anim(s,'p',1,520);labels();save();const fresh=won().filter(k=>!old.includes(k));$('say').textContent=s.t+' done';
   if(fresh.length)setTimeout(()=>{if(!key||!s.done)return;const f=full();syncCoins(fresh.filter(k=>won().includes(k)));chime(f);toast(f?'Full card! All 16 done':'Bingo!')},still?0:560);else syncCoins()}
-function pick(i){if(sel!==i||!edit)commit();sel=i;before=items[i].t;$('lb').textContent=nm(i);const x=$('tx');x.maxLength=i===16?28:44;x.value=before;x.placeholder=i===16?'Name your board':'Write a goal';count();labels();lift();x.focus({preventScroll:true})}
+function pick(i){if(sel!==i||!edit)commit();sel=i;before=items[i].t;$('lb').textContent=nm(i);const x=$('tx');x.maxLength=i===16?28:44;x.value=before;x.placeholder=i===16?'Name your board':'Write a goal';count();labels();focusBox(x);try{x.setSelectionRange(before.length,before.length)}catch{}}
 const count=()=>$('ct').textContent=$('tx').value.length+' / '+$('tx').maxLength;
 function commit(){let ch=false;items.forEach(s=>{const t=s.t.trim().replace(/\s+/g,' ');if(t!==s.t)s.t=t;if(!t&&s.done){s.done=null;s.p=0;ch=true}});if(ch)syncCoins()}
 function start(i){edit=true;sel=i;B.classList.add('edit');show('ed');pick(i)}
-function stop(){edit=false;B.classList.remove('edit');$('tx').blur();show('pill');commit();draw();labels();lift();syncCoins();save()}
+function stop(){edit=false;B.classList.remove('edit');clearTimeout(st);$('tx').blur();show('pill');commit();draw();labels();lift();syncCoins();save()}
 $('pill').onclick=()=>start(Math.max(0,cell.findIndex(s=>!s.t)));
-let st;$('tx').oninput=()=>{const s=items[sel];s.t=$('tx').value.replace(/\n/g,' ');s.a=.35;anim(s,'a',1,260);count();labels();clearTimeout(st);st=setTimeout(save,500)};
+let st;$('tx').oninput=()=>{const s=items[sel];s.t=$('tx').value.replace(/\n/g,' ');s.a=1;drawOne(s);count();clearTimeout(st);st=setTimeout(save,500)};
 $('tx').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();stop()}if(e.key==='Escape')stop()};$('ed').onsubmit=e=>{e.preventDefault();stop()};
 $('pv').onclick=()=>pick((sel+16)%17);$('nx').onclick=()=>pick((sel+1)%17);$('cx').onclick=()=>{items[sel].t=before;$('tx').value=before;count();draw();labels();save()};
 $('kp').onclick=()=>show('pill');$('rm').onclick=()=>{const s=cell[askI];s.done=null;anim(s,'p',0,260);labels();show('pill');syncCoins();save()};
-function lift(){const v=window.visualViewport,vh=innerHeight,kb=v?Math.max(0,vh-v.height-v.offsetTop):0;$('dock').style.transform=kb>60?`translateY(${10-kb}px)`:'';let dy=0;if(edit){const s=items[sel],bot=(vh-H*sc)/2+(s.y+s.h)*sc,lim=vh-(kb>60?kb:0)-$('ed').offsetHeight-44;if(bot>lim)dy=lim-bot}$('stage').style.transform=dy?`translateY(${dy}px)`:''}
-function size(){sc=Math.max(Math.min(innerWidth,innerHeight*.56)/W,Math.min(innerHeight/H,innerWidth/W));$('stage').style.width=W*sc+'px';$('stage').style.height=H*sc+'px';lift()}
-addEventListener('resize',size);window.visualViewport?.addEventListener('resize',lift);window.visualViewport?.addEventListener('scroll',lift);
+// Keyboard. The bubble moves above the keyboard before the box is focused, so iOS has no reason to scroll the page itself.
+// The beach keeps its full height while the keyboard is up, so nothing resizes or jumps.
+const vv=window.visualViewport,touch=matchMedia('(pointer:coarse)').matches,typing=()=>/^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName||'');
+let VH=innerHeight,VW=innerWidth,guess=0,gt,lt,kbH=0;try{kbH=+localStorage.getItem(KEY+'-kb')||0}catch{}
+function kbNow(){const k=vv?Math.round(innerHeight-vv.height-vv.offsetTop):0;return vv&&vv.scale<1.05&&k>60?k:0}
+function kbUp(){return vv?VH-vv.height>90:false}
+function lift(){const real=kbNow(),shrunk=VH-innerHeight>90;if(shrunk)guess=0;const k=shrunk?real:Math.max(real,guess),vis=VH-(shrunk?VH-innerHeight:0)-k;
+  $('dock').style.transform=k?`translateY(${10-k}px)`:'';$('gate').style.height=vv&&kbUp()?Math.round(vv.height)+'px':'';$('gate').style.top=vv&&kbUp()?Math.round(vv.offsetTop)+'px':'';
+  let dy=0;if(edit){const s=items[sel],bot=(VH-H*sc)/2+(s.y+s.h)*sc,lim=vis-$('ed').offsetHeight-26,next=sel<12?s.h*sc:0,top=(VH-H*sc)/2+s.y*sc;if(bot+next>lim)dy=Math.round(Math.min(0,Math.max(lim-bot-next,Math.min(lim-bot,70-top))))}$('stage').style.transform=dy?`translateY(${dy}px)`:''}
+function size(){if(innerWidth===VW&&innerHeight<VH&&(typing()||kbUp()))return lift();VW=innerWidth;VH=innerHeight;sc=Math.max(Math.min(VW,VH*.56)/W,Math.min(VH/H,VW/W));$('view').style.height=VH+'px';$('stage').style.width=W*sc+'px';$('stage').style.height=H*sc+'px';lift()}
+function kbChange(){const k=Math.max(kbNow(),VH-innerHeight);if(typing()&&k>120&&k!==kbH){kbH=k;try{localStorage.setItem(KEY+'-kb',k)}catch{}}clearTimeout(lt);
+  if(!kbUp()&&typing())lt=setTimeout(lift,160);else requestAnimationFrame(lift)}            // ignore the blip while focus moves between boxes
+function focusBox(x){if(document.activeElement!==x){if(touch&&!kbUp()){guess=kbH||Math.round(VH*.41);clearTimeout(gt);gt=setTimeout(()=>{guess=0;lift()},900);lift()}x.focus({preventScroll:true})}else lift()}
+const settle=()=>setTimeout(()=>{if(typing())return;guess=0;scrollTo(0,0);document.documentElement.scrollTop=B.scrollTop=0;size()},60); // iOS can leave the page shifted, which makes taps miss
+addEventListener('resize',size);vv?.addEventListener('resize',kbChange);vv?.addEventListener('scroll',()=>requestAnimationFrame(lift));addEventListener('focusout',()=>{settle();setTimeout(settle,350)});
+// tapping a button or another square must not close the keyboard first
+addEventListener('mousedown',e=>{if(typing()&&e.target.closest?.('button'))e.preventDefault()});
 
 // ---- password, backup, restore
 function gate(m){mode=m;B.classList.add('locked');show('pill');$('install').hidden=true;$('pw_').hidden=false;const mk=m==='new'||m==='change';
@@ -99,10 +115,10 @@ $('pw_').onsubmit=async e=>{e.preventDefault();if($('pwgo').disabled)return;cons
     else{const box=m==='restore'?pending:parse(stored()),s=un(box.salt),k=await makeKey(pw,s);let d;try{d=await unseal(k,box)}catch{say("That password doesn't match.");$('pw').select();return}if(m==='restore'){await queue;localStorage.setItem(KEY,JSON.stringify(box));pending=null;toast('Backup restored')}load(d);key=k;salt=s}
     $('pw').value=$('pw2').value='';$('pw').blur();$('pw2').blur();say('');enter()
   }catch{say("Couldn't save on this device. Check that Private Browsing is off.")}finally{$('pwgo').disabled=false}};
-async function lock(){if(!key)return;clearTimeout(st);commit();save();edit=false;B.classList.remove('edit','sunset');key=salt=null;load({});before=$('tx').value=$('ptx').value=$('aq').textContent=$('say').textContent='';$('toast').hidden=true;draw();drawCoins();labels();gate('open');await queue;if(!key&&mode==='open')begin()}
+async function lock(){if(!key)return;clearTimeout(st);document.activeElement?.blur?.();commit();save();edit=false;B.classList.remove('edit','sunset');key=salt=null;load({});before=$('tx').value=$('ptx').value=$('aq').textContent=$('say').textContent='';$('toast').hidden=true;draw();drawCoins();labels();gate('open');await queue;if(!key&&mode==='open')begin()}
 $('undo').onclick=()=>{pending=null;key?enter():begin()};$('forgot').onclick=()=>show('era');$('ern').onclick=()=>show('pill');$('ery').onclick=()=>{localStorage.removeItem(KEY);show('pill');begin()};
 const MM=$('mm').textContent;$('more').onclick=()=>{if(edit)stop();$('mm').textContent=MM;show($('menu').hidden?'menu':'pill')};$('mclose').onclick=()=>show('pill');$('lock').onclick=lock;$('change').onclick=()=>gate('change');
-$('paste').onclick=()=>{show('pl');$('ptx').focus({preventScroll:true})};$('pcx').onclick=()=>show('pill');
+$('paste').onclick=()=>{show('pl');focusBox($('ptx'))};$('pcx').onclick=()=>show('pill');
 $('pl').onsubmit=e=>{e.preventDefault();const l=$('ptx').value.split('\n').map(t=>t.replace(/^\s*(\d+[.)]|[-*•])\s*/,'').trim()).filter(Boolean);cell.forEach(s=>{if(!s.t&&l.length){s.t=l.shift().slice(0,44).trim();s.a=0;anim(s,'a',1,900)}});$('ptx').value='';$('ptx').blur();show('pill');labels();save();if(l.length)toast(l.length+" didn't fit")};
 $('backup').onclick=async()=>{await queue;const d=new Date(),n='bingo-2027-backup-'+[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-')+'.txt',f=new File([stored()],n,{type:'text/plain'}),m=t=>$('mm').textContent=t;
   try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f]});return m('Backup shared.')}const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4);m('Backup downloaded.')}catch(e){m(e.name==='AbortError'?'Backup cancelled.':"Couldn't save the backup. Try again.")}};

@@ -1,20 +1,20 @@
 @font-face{font-family:Carve;src:url(carve.woff2)}@font-face{font-family:Carve;src:url(rup.woff2);unicode-range:U+20B9}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
-html,body{height:100%;overflow:hidden;background:#a8917a;color:#24150b;font:500 17px/1.4 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
-#view{position:fixed;inset:0;overflow:hidden;display:grid;place-items:center}
-#stage{position:relative;flex:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),filter .7s}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:#a8917a;color:#24150b;font:500 17px/1.4 -apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+#view{position:fixed;top:0;left:0;right:0;height:100%;overflow:hidden;display:grid;place-items:center}
+#stage{position:relative;flex:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),filter .7s;will-change:transform}
 #stage>*{position:absolute;inset:0;width:100%;height:100%;display:block}#stage>:not(#hits){pointer-events:none}
 .locked #stage{filter:blur(9px) saturate(1.05);transform:scale(1.04)}.locked #hits,.locked #bar,.locked #dock>:not(#era){display:none}
 #sun{background:linear-gradient(200deg,#ff9a4a,#e8683a 55%,#8a3f58);mix-blend-mode:multiply}#glow{background:radial-gradient(120% 60% at 12% 4%,#ffd98ad9,#ffb05a40 45%,#0000 75%);mix-blend-mode:screen}
 #sun,#glow{opacity:0;transition:opacity 7s ease-in-out}.sunset #sun{opacity:.42}.sunset #glow{opacity:.62}
 #hits button{position:absolute;border:0;padding:0;background:none;border-radius:6px;cursor:pointer;touch-action:manipulation}#hits button:focus-visible{outline:3px solid #fff}
 .edit #hits button{box-shadow:inset 0 0 0 1.5px #fff9}.edit #hits .none{background:#fff2}.edit #hits .sel{background:#fff3;box-shadow:inset 0 0 0 2.5px #fff,0 0 18px #fff8}#hits #ttl{display:none}.edit #hits #ttl{display:block}
-#bar{position:fixed;top:calc(10px + env(safe-area-inset-top));left:14px;right:14px;display:flex;justify-content:space-between}
-#dock{position:fixed;z-index:2;left:0;right:0;bottom:0;display:grid;justify-items:center;padding:0 14px calc(20px + env(safe-area-inset-bottom));pointer-events:none;transition:transform .25s}
+.edit #bar{display:none}#bar{position:fixed;top:calc(10px + env(safe-area-inset-top));left:14px;right:14px;display:flex;justify-content:space-between}
+#dock{position:fixed;z-index:2;left:0;right:0;bottom:0;display:grid;justify-items:center;padding:0 14px calc(20px + env(safe-area-inset-bottom));pointer-events:none}button,.glass,#hits{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}textarea,input{-webkit-user-select:text;user-select:text}
 #gate{position:fixed;inset:0;display:grid;place-items:center;padding:calc(20px + env(safe-area-inset-top)) 18px;overflow:auto}body:not(.locked) #gate{display:none}
 .glass,button.glass.b{pointer-events:auto;max-width:430px;border-radius:28px;background:linear-gradient(160deg,#ffffff9c,#ffffff5c 55%,#ffffff7a);-webkit-backdrop-filter:blur(16px) saturate(1.7);backdrop-filter:blur(16px) saturate(1.7);border:1px solid #ffffffb0;box-shadow:0 10px 34px #3a22104d,inset 0 1px 0 #fff,inset 0 -8px 18px #ffffff30}
-#dock>.glass,#gate>.glass,#toast{animation:pop .32s cubic-bezier(.2,1.3,.4,1)}@keyframes pop{from{transform:translateY(16px) scale(.94);opacity:0}}
-button.b{font:600 16px/1.1 -apple-system,system-ui,sans-serif;color:inherit;border:0;background:none;min-height:46px;padding:0 18px;border-radius:23px;cursor:pointer;touch-action:manipulation}
+#dock>.glass,#gate>.glass,#toast{animation:pop .32s cubic-bezier(.2,1.3,.4,1)}@keyframes pop{from{transform:translateY(14px) scale(.96)}}
+button.b:active{transform:scale(.96)}button.b{font:600 16px/1.1 -apple-system,system-ui,sans-serif;color:inherit;border:0;background:none;min-height:46px;padding:0 18px;border-radius:23px;cursor:pointer;touch-action:manipulation}
 #bar .b{font-size:15px;min-height:44px}#pill{padding:0 24px;min-height:50px}
 button.b.solid{background:#27170d;color:#fff}button.b.soft{background:#ffffff70}.b:focus-visible,textarea:focus-visible,input:focus-visible{outline:2.5px solid #5b2f16;outline-offset:1px}
 #ed,#ask,#menu,#pl,#era{width:100%;padding:16px}#gate>.glass{width:100%;padding:22px}
