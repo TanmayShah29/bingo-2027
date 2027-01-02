@@ -60,14 +60,41 @@ addEventListener('click',()=>{audio();if(!still&&$('sea').paused)$('sea').play()
 
 // ---- saving
 const data=()=>({title:title.t,cells:cell.map(s=>({t:s.t,done:s.done}))});
-function save(){const k=key,s=salt,d=data();if(!k)return Promise.resolve(false);const p=queue.then(async()=>localStorage.setItem(KEY,await seal(k,s,d)));queue=p.catch(()=>{});return p.then(()=>true,()=>{if(key)toast("Couldn't save");return false})}
+// The app can be open twice on one phone (the browser tab it was installed from, plus the app). So a window never writes
+// unless something changed in it, always looks at what is stored first, and merges instead of overwriting.
+let ses=null;                                                              // {base: last agreed board, seen: the stored text it came from}
+const J=JSON.stringify,nGoals=d=>(d?.cells||[]).filter(x=>x.t).length,nDone=d=>(d?.cells||[]).filter(x=>x.t&&x.done).length;
+const excl=f=>navigator.locks?.request?navigator.locks.request(KEY,f):f();
+// second home for the data, in case the browser loses the first one
+const db=()=>new Promise((ok,no)=>{const q=indexedDB.open(KEY,1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+const idb=async(mode,f)=>{try{const d=await db();return await new Promise((ok,no)=>{const t=d.transaction('kv',mode),q=f(t.objectStore('kv'));t.oncomplete=()=>{d.close();ok(q?.result)};t.onerror=t.onabort=()=>{d.close();no(t.error)}})}catch{return undefined}};
+const mirror=(k,v)=>idb('readwrite',o=>v===null?o.delete(k):o.put(v,k));
+const CP=KEY+'-copies',copies=()=>{try{const a=JSON.parse(localStorage.getItem(CP));return Array.isArray(a)?a.filter(x=>parse(x.box)):[]}catch{return[]}};
+const setCopies=a=>{const t=J(a.slice(-8));try{localStorage.setItem(CP,t)}catch{}mirror('copies',t)};
+function keep(box,d){if(!box||!nGoals(d))return;const a=copies(),l=a[a.length-1],sig=J(d.cells.map(x=>[x.t.length,!!x.done]));if(l&&l.box===box||l&&l.sig===sig)return;a.push({at:new Date().toISOString(),n:nGoals(d),d:nDone(d),sig,box});setCopies(a)}
+function put(str){localStorage.setItem(KEY,str);mirror('board',str)}
+// three-way merge: our changes win, theirs fill in the rest, and a goal that vanished in another window is never accepted
+function merge(b,o,t){const pick=(x,y,z)=>J(y)!==J(x)?y:(x?.t&&!z?.t)?y:z;return{title:o.title!==b.title?o.title:(t.title||o.title),cells:o.cells.map((y,i)=>pick(b.cells[i],y,t.cells?.[i]??y))}}
+function adopt(d){if(J(d)===J(data()))return;title.t=edit&&sel===16?title.t:d.title;cell.forEach((s,i)=>{if(edit&&sel===i)return;const v=d.cells[i];s.t=v.t;s.done=v.done;s.np=(s.np||0)+1;s.p=v.done?1:0;s.a=1});labels();setupUI();draw();syncCoins()}
+function save(){const k=key,s=salt,d=data(),S=ses;if(!k||!S)return Promise.resolve(false);
+  const p=queue.then(()=>excl(async()=>{if(J(d)===J(S.base))return;const cur=stored();let out=d;
+    if(cur&&cur!==S.seen){const b=parse(cur);if(b){let t;try{t=norm(await unseal(k,b))}catch{throw'moved'}out=merge(S.base,d,t);keep(cur,t)}}
+    if(nGoals(out)<nGoals(S.base)-1||nGoals(out)===16&&nGoals(S.base)<16&&nGoals(S.base)>0)keep(cur||S.seen,S.base);
+    const str=await seal(k,s,out);put(str);S.seen=str;S.base=out;if(out!==d&&key===k&&ses===S)adopt(merge(d,data(),out))}));
+  queue=p.catch(()=>{});return p.then(()=>true,e=>{if(key===k)e==='moved'?relock():toast("Couldn't save");return false})}
+// another window saved something: take it in, or ask for the password again if it was changed there
+function refresh(){const k=key,S=ses;if(!k||!S||stored()===S.seen)return;const p=queue.then(()=>excl(async()=>{const cur=stored();if(!cur||cur===S.seen||key!==k)return;const b=parse(cur);if(!b)return;let t;try{t=norm(await unseal(k,b))}catch{relock();return}
+    if(key!==k)return;const o=merge(S.base,data(),t);S.base=t;S.seen=cur;adopt(o)}));queue=p.catch(()=>{});return p.then(()=>{if(key===k)return save()},()=>{})}
+function relock(){if(!key)return;ses=null;lock()}
+addEventListener('storage',e=>{if(e.key===KEY)refresh()});
+const norm=d=>({title:String(d?.title??'').slice(0,28),cells:Array.from({length:16},(_,i)=>{const v=d?.cells?.[i],t=String(v?.t??'').slice(0,44);return{t,done:t&&v?.done&&!isNaN(new Date(v.done))?v.done:null}})});
 function load(d){title.t=String(d?.title??'').slice(0,28);cell.forEach((s,i)=>{const v=d?.cells?.[i];s.t=String(v?.t??'').slice(0,44);s.done=s.t&&v?.done&&!isNaN(new Date(v.done))?v.done:null;s.p=s.done?1:0;s.a=1});coins=[]}
 let tt;function toast(m){$('toast').textContent=m;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,3200)}
 
 // ---- tapping and editing
 let edit=false,sel=0,before='',askI=-1,sc=1;
 const hit=items.map((s,i)=>{const b=document.createElement('button');b.type='button';if(s===title)b.id='ttl';b.style.left=s.x/W*100+'%';b.style.top=s.y/H*100+'%';b.style.width=s.w/W*100+'%';b.style.height=s.h/H*100+'%';b.onclick=()=>tap(i);$('hits').append(b);return b});
-const nm=i=>i===16?'Title':'Square '+(i+1),panels=['pill','ed','ask','menu','pl','era','hello','shuf'],show=id=>panels.forEach(k=>$(k).hidden=k!==id);
+const nm=i=>i===16?'Title':'Square '+(i+1),panels=['pill','ed','ask','menu','pl','era','hello','shuf','lostp','ver'],show=id=>panels.forEach(k=>$(k).hidden=k!==id);
 const labels=()=>items.forEach((s,i)=>{hit[i].setAttribute('aria-label',nm(i)+': '+(s.t||'empty')+(s.done?', done':''));hit[i].className=(edit&&i===sel?'sel':'')+(s.t?'':' none')});
 const filled=()=>cell.filter(s=>s.t.trim()).length,fresh=()=>!cell.some(s=>s.done);
 function tap(i){if(!key)return;if(edit)return pick(i);const s=cell[i];if(!s)return;if(!s.t){if(fresh()&&filled()<16)setup=true;start(i);return}
@@ -117,30 +144,49 @@ addEventListener('mousedown',e=>{if(typing()&&e.target.closest?.('button'))e.pre
 function gate(m){mode=m;B.classList.add('locked');show('pill');$('install').hidden=true;$('pw_').hidden=false;const mk=m==='new'||m==='change';
   $('pwhelp').textContent={new:"Pick a password for your board. It can't be reset, so keep it somewhere safe.",change:'Pick a new password. Older backups still open with the old one.',open:'',restore:'Enter the password this backup was saved with. It will replace the board on this phone.'}[m];
   $('pwl').textContent=mk?'New password':'Password';$('pw').autocomplete=mk?'new-password':'current-password';$('pw2r').hidden=!mk;$('pwgo').textContent={new:'Create my board',change:'Change password',open:'Unlock',restore:'Restore'}[m];
-  $('restore0').hidden=!(m==='new'||m==='open');$('forgot').hidden=m!=='open';$('undo').hidden=!(m==='restore'||m==='change');$('pw').value=$('pw2').value=$('pwm').textContent=''}
+  $('restore0').hidden=!(m==='new'||m==='open');$('forgot').hidden=m!=='open';$('undo').hidden=!(m==='restore'||m==='change');$('had').hidden=m!=='new';$('hadt').hidden=true;$('pw').value=$('pw2').value=$('pwm').textContent=''}
 const begin=()=>gate(parse(stored())?'open':'new');
-function enter(){B.classList.remove('locked');setup=false;show(mode==='new'&&!filled()?'hello':'pill');labels();setupUI();draw();syncCoins();size()}
+// one copy a day, plus one before anything that removes goals
+function keepToday(str){const a=copies(),l=a[a.length-1];if(!l||l.at.slice(0,10)!==new Date().toISOString().slice(0,10))keep(str,data())}
+function keepOld(str){const d=key?ses?.base:null;if(d)return keep(str,d);const a=copies();if(!a.some(x=>x.box===str)){a.push({at:new Date().toISOString(),n:0,d:0,sig:'',box:str});setCopies(a)}}
+const when=x=>new Date(x.at).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}),what=x=>x.n?x.n+(x.n===1?' goal, ':' goals, ')+x.d+' done':'an earlier board';
+async function bring(x){const b=parse(x.box);if(b64(salt)===b.salt){try{const d=norm(await unseal(key,b));await queue;keep(stored(),ses.base);title.t=d.title;cell.forEach((s,i)=>{s.t=d.cells[i].t;s.done=d.cells[i].done;s.p=s.done?1:0;s.a=1});show('pill');labels();setupUI();draw();syncCoins();await save();toast('Board brought back');return}catch{}}gate('restore');pending=b}
+function enter(){B.classList.remove('locked');setup=false;show(mode==='new'&&!filled()?'hello':'pill');labels();setupUI();draw();syncCoins();size();
+  const c=copies().filter(x=>x.n).pop();if(!filled()&&c){$('lm').textContent=`This board is empty, but a copy from ${when(c)} with ${what(c)} is saved on this phone. Bring it back?`;$('lyes').onclick=()=>bring(c);show('lostp')}refresh()}
+$('lno').onclick=()=>show(filled()?'pill':'hello');$('vx').onclick=()=>show('pill');
+$('versions').onclick=()=>{const l=$('vl');l.replaceChildren(...copies().reverse().map(x=>{const b=document.createElement('button');b.className='b soft';b.type='button';b.textContent=when(x)+' · '+what(x);b.onclick=()=>bring(x);return b}));show('ver')};
+$('had').onclick=()=>$('hadt').hidden=!$('hadt').hidden;
 $('pw_').onsubmit=async e=>{e.preventDefault();if($('pwgo').disabled)return;const pw=$('pw').value,m=mode,say=t=>$('pwm').textContent=t;
   if(m==='new'||m==='change'){if(pw.length<6)return say('Use at least 6 characters.');if(pw!==$('pw2').value)return say("Those two don't match.")}else if(!pw)return say('Type your password.');
   $('pwgo').disabled=true;say('One moment…');
-  try{if(m==='new'||m==='change'){const s=crypto.getRandomValues(new Uint8Array(16)),k=await makeKey(pw,s);if(m==='new')load({title:'2027 Bingo Board'});await queue;localStorage.setItem(KEY,await seal(k,s,data()));key=k;salt=s;try{navigator.storage?.persist?.()}catch{}if(m==='change')toast('Password changed')}
-    else{const box=m==='restore'?pending:parse(stored()),s=un(box.salt),k=await makeKey(pw,s);let d;try{d=await unseal(k,box)}catch{say("That password doesn't match.");$('pw').select();return}if(m==='restore'){await queue;localStorage.setItem(KEY,JSON.stringify(box));pending=null;toast('Backup restored')}load(d);key=k;salt=s}
+  try{if(m==='new'&&parse(stored())){gate('open');$('pwm').textContent='There is already a board on this phone. Unlock it with its password.';return}
+    if(m==='new'||m==='change'){const d=m==='new'?norm({title:'2027 Bingo Board'}):data(),ok=key,cp=m==='change'?copies():[],s=crypto.getRandomValues(new Uint8Array(16)),k=await makeKey(pw,s);await queue;
+      const redo=[];for(const x of cp){try{redo.push({...x,box:await seal(k,s,await unseal(ok,parse(x.box)))})}catch{redo.push(x)}}
+      const str=await seal(k,s,d);put(str);if(redo.length)setCopies(redo);load(d);key=k;salt=s;ses={base:data(),seen:str};if(m==='change')toast('Password changed')}
+    else{const str=m==='restore'?J(pending):stored(),box=parse(str),s=un(box.salt),k=await makeKey(pw,s);let d;try{d=await unseal(k,box)}catch{say("That password doesn't match.");$('pw').select();return}
+      if(m==='restore'){await queue;const old=stored();if(old&&old!==str&&parse(old))keepOld(old);put(str);pending=null;toast('Board restored')}load(d);key=k;salt=s;ses={base:data(),seen:str};keepToday(str)}
+    try{navigator.storage?.persist?.()}catch{}
     $('pw').value=$('pw2').value='';$('pw').blur();$('pw2').blur();say('');enter()
   }catch{say("Couldn't save on this device. Check that Private Browsing is off.")}finally{$('pwgo').disabled=false}};
-async function lock(){if(!key)return;clearTimeout(st);document.activeElement?.blur?.();commit();save();edit=setup=false;B.classList.remove('edit','sunset');key=salt=null;load({});before=$('tx').value=$('ptx').value=$('aq').textContent=$('say').textContent='';$('toast').hidden=true;draw();drawCoins();labels();gate('open');await queue;if(!key&&mode==='open')begin()}
-$('undo').onclick=()=>{pending=null;key?enter():begin()};$('forgot').onclick=()=>show('era');$('ern').onclick=()=>show('pill');$('ery').onclick=()=>{localStorage.removeItem(KEY);show('pill');begin()};
-const MM=$('mm').textContent;$('more').onclick=()=>{if(edit)stop();$('mm').textContent=MM;$('shuffle').hidden=!(fresh()&&filled()>1);show($('menu').hidden?'menu':'pill')};$('mclose').onclick=()=>show('pill');$('lock').onclick=lock;$('change').onclick=()=>gate('change');
+async function lock(){if(!key)return;clearTimeout(st);document.activeElement?.blur?.();commit();save();edit=setup=false;B.classList.remove('edit','sunset');key=salt=ses=null;load({});before=$('tx').value=$('ptx').value=$('aq').textContent=$('say').textContent='';$('toast').hidden=true;draw();drawCoins();labels();gate('open');await queue;if(!key&&mode==='open')begin()}
+$('undo').onclick=()=>{pending=null;key?enter():begin()};$('forgot').onclick=()=>show('era');$('ern').onclick=()=>show('pill');$('ery').onclick=()=>{localStorage.removeItem(KEY);localStorage.removeItem(CP);mirror('board',null);mirror('copies',null);show('pill');begin()};
+const MM=$('mm').textContent;$('more').onclick=()=>{if(edit)stop();$('mm').textContent=MM;$('versions').hidden=!copies().length;$('shuffle').hidden=!(fresh()&&filled()>1);show($('menu').hidden?'menu':'pill')};$('mclose').onclick=()=>show('pill');$('lock').onclick=lock;$('change').onclick=()=>gate('change');
 $('paste').onclick=()=>{show('pl');focusBox($('ptx'))};$('pcx').onclick=()=>show('pill');
 $('pl').onsubmit=e=>{e.preventDefault();const l=$('ptx').value.split('\n').map(t=>t.replace(/^\s*(\d+[.)]|[-*•])\s*/,'').trim()).filter(Boolean);cell.forEach(s=>{if(!s.t&&l.length){s.t=l.shift().slice(0,44).trim();s.a=0;anim(s,'a',1,900)}});$('ptx').value='';$('ptx').blur();labels();save();offer();if(l.length)toast(l.length+" didn't fit")};
 $('backup').onclick=async()=>{await queue;const d=new Date(),n='bingo-2027-backup-'+[d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-')+'.txt',f=new File([stored()],n,{type:'text/plain'}),m=t=>$('mm').textContent=t;
   try{if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f]});return m('Backup shared.')}const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4);m('Backup downloaded.')}catch(e){m(e.name==='AbortError'?'Backup cancelled.':"Couldn't save the backup. Try again.")}};
 $('restore0').onclick=$('restore1').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;const box=f.size<2e5?parse(await f.text()):null;if(!box){$(key?'mm':'pwm').textContent="That file isn't a bingo backup.";return}gate('restore');pending=box};
-document.addEventListener('visibilitychange',()=>{const h=document.hidden;document.documentElement.classList.toggle('away',h);if(h){hidAt=Date.now();if(key)save();ac?.suspend()}else{if(key&&Date.now()-hidAt>AWAY)lock();if(!still)$('sea').play().catch(()=>{});if(ac&&!muted)ac.resume()}});
+document.addEventListener('visibilitychange',()=>{const h=document.hidden;document.documentElement.classList.toggle('away',h);if(h){hidAt=Date.now();if(key)save();ac?.suspend()}else{if(key&&Date.now()-hidAt>AWAY)lock();else refresh();reg?.update().catch(()=>{});if(!still)$('sea').play().catch(()=>{});if(ac&&!muted)ac.resume()}});
 
 if(still){$('sea').removeAttribute('autoplay');$('sea').pause()}else $('sea').play().catch(()=>{});
 size();document.fonts.load('40px Carve','A₹').finally(draw);
 const ios=/iPhone|iPad|iPod/.test(navigator.userAgent),app=navigator.standalone||matchMedia('(display-mode:standalone)').matches;
-if(ios&&!app&&!stored()){$('install').hidden=false;$('stay').onclick=begin}else begin();
-if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+const ua=navigator.userAgent,inapp=!app&&(/Instagram|FBAN|FBAV|FB_IAB|Line\/|Snapchat|LinkedInApp|MicroMessenger|; wv\)/.test(ua)||ios&&!/Safari\//.test(ua));
+var reg=null;
+(async()=>{ // if the main copy is missing, look in the second home before offering a new board
+  if(!parse(stored())){const b=await Promise.race([idb('readonly',o=>o.get('board')),new Promise(r=>setTimeout(r,2500))]);if(b&&parse(b)&&!parse(stored()))try{localStorage.setItem(KEY,b)}catch{}}
+  if(!localStorage.getItem(CP)){const c=await Promise.race([idb('readonly',o=>o.get('copies')),new Promise(r=>setTimeout(r,2500))]);if(c)try{localStorage.setItem(CP,c)}catch{}}
+  if((inapp||ios&&!app)&&!stored()){$('inapp').hidden=!inapp;$('insaf').hidden=inapp;$('bn').textContent=ios?'Safari':'Chrome';$('install').hidden=false;$('stay').onclick=begin}else begin()})();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>reg=r).catch(()=>{});
 }

@@ -34,10 +34,13 @@ Weekly to-do lists fall apart the first time you miss a week. A bingo board does
 
 There is no account, server or tracking. Goals are encrypted in your browser with a key made from your password (PBKDF2 and AES-GCM) and saved only on your device.
 
-That has two consequences:
+That has three consequences:
 
 - **A forgotten password can't be reset.** You would have to erase the board and start again.
+- **Each browser and the installed app can keep separate boards.** Write your goals in the place you plan to use.
 - **Deleting the app deletes the board.** Use **More → Save a backup** to keep an encrypted copy.
+
+The app also keeps a few earlier copies of your board on the device. You can find them under **More → Earlier versions**.
 
 ## Put it on your iPhone
 
